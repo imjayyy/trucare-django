@@ -91,7 +91,3 @@ for intake in intake_objects:
     # break
     response = requests.post(f"{BASE_URL}/api/prescription/save/{intake_id}/", json=payload, headers=headers)
     print(intake_id, response.status_code)
-
-
-
-

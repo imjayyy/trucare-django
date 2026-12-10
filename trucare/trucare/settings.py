@@ -10,55 +10,111 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
+import warnings
 from datetime import timedelta
 from pathlib import Path
-import os
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
+# ----------------------------------------------------------------------
+# Paths & Environment
+# ----------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
 
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-5=*xc9ywo#3f1+z_s1f2o(ghp(#-c-)+^&y^7%@6en=2zd^x3d'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ['*']
-# ALLOWED_HOSTS = ['192.168.50.10', '127.0.0.1', 'localhost']
+ENVIRONMENT = os.getenv('ENVIRONMENT', 'production').strip().lower()
+if ENVIRONMENT not in {'production', 'staging', 'local'}:
+    ENVIRONMENT = 'production'
 
 
 def _env_bool(name, default=False):
     value = os.getenv(name)
     if value is None:
         return default
-
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    return value.strip().lower() in {'1', 'true', 'yes', 'on'}
 
 
 def _env_list(name, default=None):
     value = os.getenv(name)
     if value is None:
-        return default or []
-
+        return list(default) if default is not None else []
     return [item.strip() for item in value.split(',') if item.strip()]
 
 
-CORS_ALLOW_ALL_ORIGINS = _env_bool('CORS_ALLOW_ALL_ORIGINS', True)
-CORS_ALLOWED_ORIGINS = _env_list(
-    'CORS_ALLOWED_ORIGINS',
-    [
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-    ],
+# ----------------------------------------------------------------------
+# Security
+# ----------------------------------------------------------------------
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY:
+    if ENVIRONMENT == 'local':
+        SECRET_KEY = 'django-insecure-local-dev-only-change-in-env'
+        warnings.warn(
+            'SECRET_KEY not set in .env; using an insecure local fallback.',
+            RuntimeWarning,
+        )
+    else:
+        raise ImproperlyConfigured('SECRET_KEY environment variable must be set.')
+
+DEBUG = ENVIRONMENT != 'production'
+
+
+# ----------------------------------------------------------------------
+# Allowed Hosts & CSRF
+# ----------------------------------------------------------------------
+if ENVIRONMENT == 'production':
+    ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', [])
+elif ENVIRONMENT == 'staging':
+    ALLOWED_HOSTS = _env_list(
+        'ALLOWED_HOSTS',
+        ['staging.trucare.local', 'localhost', '127.0.0.1'],
+    )
+else:
+    ALLOWED_HOSTS = _env_list(
+        'ALLOWED_HOSTS',
+        ['localhost', '127.0.0.1', '[::1]'],
+    )
+
+if ENVIRONMENT == 'production' and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured('ALLOWED_HOSTS must be configured in production.')
+
+CSRF_TRUSTED_ORIGINS = _env_list(
+    'CSRF_TRUSTED_ORIGINS',
+    [] if ENVIRONMENT == 'production' else ['http://localhost:5173', 'http://127.0.0.1:5173'],
 )
+
+USE_X_FORWARDED_HOST = _env_bool('USE_X_FORWARDED_HOST', ENVIRONMENT != 'local')
+if USE_X_FORWARDED_HOST:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+
+# ----------------------------------------------------------------------
+# CORS
+# ----------------------------------------------------------------------
+if ENVIRONMENT == 'production':
+    CORS_ALLOW_ALL_ORIGINS = False
+    CORS_ALLOWED_ORIGINS = _env_list('CORS_ALLOWED_ORIGINS', [])
+elif ENVIRONMENT == 'staging':
+    CORS_ALLOW_ALL_ORIGINS = False
+    CORS_ALLOWED_ORIGINS = _env_list(
+        'CORS_ALLOWED_ORIGINS',
+        ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    )
+else:
+    CORS_ALLOW_ALL_ORIGINS = _env_bool('CORS_ALLOW_ALL_ORIGINS', False)
+    CORS_ALLOWED_ORIGINS = _env_list(
+        'CORS_ALLOWED_ORIGINS',
+        ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    )
+
 CORS_ALLOW_CREDENTIALS = _env_bool('CORS_ALLOW_CREDENTIALS', True)
 
-# Application definition
 
+# ----------------------------------------------------------------------
+# Application Definition
+# ----------------------------------------------------------------------
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -68,6 +124,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'corsheaders',
     'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
     'accounts',
     'admin_apis',
@@ -75,12 +133,12 @@ INSTALLED_APPS = [
     'financials',
     'scriptbuilder',
     'prescription',
-    'auditlog'
+    'auditlog',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -88,7 +146,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'auditlog.middleware.AuditlogMiddleware'    
+    'auditlog.middleware.AuditlogMiddleware',
 ]
 
 ROOT_URLCONF = 'trucare.urls'
@@ -96,7 +154,7 @@ ROOT_URLCONF = 'trucare.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -111,26 +169,37 @@ TEMPLATES = [
 WSGI_APPLICATION = 'trucare.wsgi.application'
 
 
+# ----------------------------------------------------------------------
 # Database
-# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-
+# ----------------------------------------------------------------------
+DATABASE_URL = os.getenv('DATABASE_URL', f'sqlite:///{BASE_DIR / "db.sqlite3"}')
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        ssl_require=_env_bool('DB_SSL_REQUIRE', False),
+    )
 }
 
+if DATABASES['default'].get('ENGINE') in {
+    'django.db.backends.postgresql',
+    'django.db.backends.postgresql_psycopg2',
+}:
+    db_options = DATABASES['default'].setdefault('OPTIONS', {})
+    db_options.setdefault('connect_timeout', 5)
+    db_options.setdefault('options', '-c statement_timeout=60000')
 
-# Password validation
-# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
+# ----------------------------------------------------------------------
+# Password Validation
+# ----------------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': 10},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
@@ -141,32 +210,39 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
+# ----------------------------------------------------------------------
 # Internationalization
-# https://docs.djangoproject.com/en/5.2/topics/i18n/
-
+# ----------------------------------------------------------------------
 LANGUAGE_CODE = 'en-us'
-
 TIME_ZONE = 'UTC'
-
 USE_I18N = True
-
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/5.2/howto/static-files/
-
+# ----------------------------------------------------------------------
+# Static & Media Files
+# ----------------------------------------------------------------------
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+
+# ----------------------------------------------------------------------
+# REST Framework & JWT
+# ----------------------------------------------------------------------
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -176,20 +252,45 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 10,
 }
 
+if not DEBUG:
+    REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = (
+        'rest_framework.renderers.JSONRenderer',
+    )
+
 SIMPLE_JWT = {
-    # Set your desired access token expiration time here
-    "ACCESS_TOKEN_LIFETIME": timedelta(days=1), 
-    
-    # It is highly recommended to also configure your refresh token lifetime
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-    
-    # Optional security practices
-    "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
 }
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'TruCare Intake API',
     'DESCRIPTION': 'API for retrieving and submitting intake forms.',
     'VERSION': '1.0.0',
+    'SERVE_PERMISSIONS': ['rest_framework.permissions.IsAdminUser'],
 }
+
+
+# ----------------------------------------------------------------------
+# Security Headers (production)
+# ----------------------------------------------------------------------
+if ENVIRONMENT == 'production':
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_BROWSER_XSS_FILTER = True
+    X_FRAME_OPTIONS = 'DENY'
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_SSL_REDIRECT = _env_bool('SECURE_SSL_REDIRECT', True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    CSRF_COOKIE_SAMESITE = 'Lax'
+else:
+    SECURE_SSL_REDIRECT = False
+    SESSION_COOKIE_SECURE = False
+    CSRF_COOKIE_SECURE = False
+    SECURE_HSTS_SECONDS = 0

@@ -1,0 +1,19 @@
+
+# Environment variables and secrets
+.env
+aws_info.txt
+server_creds.txt
+
+# Virtual environment
+venv/
+.venv/
+
+# SQLite database
+trucare/db.sqlite3
+db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+
+# Python cache
+__pycache__/
+*.py[cod]
