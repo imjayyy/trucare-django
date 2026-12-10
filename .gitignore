@@ -1,6 +1,32 @@
+
+# Environment variables and secrets
 .env
 aws_info.txt
 server_creds.txt
+
+# Virtual environment
+venv/
+.venv/
+
+# SQLite database
 trucare/db.sqlite3
-/trucare/db.sqlite3
-venv
+db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django
+staticfiles/
+media/
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
