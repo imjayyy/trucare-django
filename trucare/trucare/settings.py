@@ -295,9 +295,9 @@ if ENVIRONMENT == 'production':
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
-    SECURE_SSL_REDIRECT = _env_bool('SECURE_SSL_REDIRECT', True)
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = _env_bool('SECURE_SSL_REDIRECT', False) #For now cause https is not configured in production, but should be enabled when it is.
+    SESSION_COOKIE_SECURE = False  #For now cause https is not configured in production, but should be enabled when it is.
+    CSRF_COOKIE_SECURE = False  #For now cause https is not configured in production, but should be enabled when it is.
     SESSION_COOKIE_HTTPONLY = True
     CSRF_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
