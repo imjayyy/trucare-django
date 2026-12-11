@@ -137,6 +137,7 @@ INSTALLED_APPS = [
     'auditlog',
 ]
 
+#s3
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
