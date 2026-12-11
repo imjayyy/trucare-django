@@ -127,6 +127,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
+    'storages',
     'accounts',
     'admin_apis',
     'intake',
@@ -138,8 +139,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -172,22 +173,34 @@ WSGI_APPLICATION = 'trucare.wsgi.application'
 # ----------------------------------------------------------------------
 # Database
 # ----------------------------------------------------------------------
-DATABASE_URL = os.getenv('DATABASE_URL', f'sqlite:///{BASE_DIR / "db.sqlite3"}')
-DATABASES = {
-    'default': dj_database_url.parse(
-        DATABASE_URL,
-        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '60')),
-        ssl_require=_env_bool('DB_SSL_REQUIRE', False),
-    )
-}
+DATABASE_URL = os.getenv('DATABASE_URL')
 
-if DATABASES['default'].get('ENGINE') in {
-    'django.db.backends.postgresql',
-    'django.db.backends.postgresql_psycopg2',
-}:
-    db_options = DATABASES['default'].setdefault('OPTIONS', {})
-    db_options.setdefault('connect_timeout', 5)
-    db_options.setdefault('options', '-c statement_timeout=60000')
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '60')),
+            ssl_require=_env_bool('DB_SSL_REQUIRE', False),
+        )
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'trucaredb'),
+            'USER': os.getenv('DB_USER'),
+            'PASSWORD': os.getenv('DB_PASSWORD'),
+            'HOST': os.getenv('DB_HOST'),
+            'PORT': os.getenv('DB_PORT', '5432'),
+            'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+            'OPTIONS': {
+                'sslmode': 'require' if _env_bool('DB_SSL_REQUIRE', False) else 'prefer',
+                'connect_timeout': 5,
+                'options': '-c statement_timeout=60000',
+            },
+        }
+    }
+
 
 
 # ----------------------------------------------------------------------
@@ -230,10 +243,9 @@ STORAGES = {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',
     },
     'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        'BACKEND': 'storages.backends.s3.S3Storage',
     },
 }
-
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -294,3 +306,20 @@ else:
     SESSION_COOKIE_SECURE = False
     CSRF_COOKIE_SECURE = False
     SECURE_HSTS_SECONDS = 0
+
+
+#AWS BUCKET
+AWS_STORAGE_BUCKET_NAME = os.getenv(
+    'AWS_STORAGE_BUCKET_NAME',
+    'truecare-static-files'
+)
+
+AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'us-east-2')
+AWS_LOCATION = os.getenv('AWS_LOCATION', 'static')
+
+AWS_DEFAULT_ACL = None
+
+AWS_QUERYSTRING_AUTH = True
+
+AWS_S3_FILE_OVERWRITE = True
+AWS_S3_ENDPOINT_URL = 'https://s3.us-east-2.amazonaws.com'
