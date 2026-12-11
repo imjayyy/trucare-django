@@ -58,8 +58,8 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured('SECRET_KEY environment variable must be set.')
 
-# DEBUG = ENVIRONMENT != 'production'
-    DEBUG = True
+DEBUG = ENVIRONMENT != 'production'
+
 
 # ----------------------------------------------------------------------
 # Allowed Hosts & CSRF
