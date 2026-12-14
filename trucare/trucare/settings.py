@@ -69,7 +69,7 @@ if ENVIRONMENT == 'production':
 elif ENVIRONMENT == 'staging':
     ALLOWED_HOSTS = _env_list(
         'ALLOWED_HOSTS',
-        ['staging.trucare.local', 'localhost', '127.0.0.1'],
+        ['staging.trucare.local', 'localhost', '127.0.0.1','true-care-backend.us-east-2.elasticbeanstalk.com', "172.31.16.26", "172.31.8.26"],
     )
 else:
     ALLOWED_HOSTS = _env_list(
