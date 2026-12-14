@@ -65,11 +65,25 @@ DEBUG = ENVIRONMENT != 'production'
 # Allowed Hosts & CSRF
 # ----------------------------------------------------------------------
 if ENVIRONMENT == 'production':
-    ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', [])
+    ALLOWED_HOSTS = _env_list(
+        'ALLOWED_HOSTS',
+        [
+            'true-care-backend.us-east-2.elasticbeanstalk.com',
+            '172.31.16.26',
+            '172.31.8.26',
+        ],
+    )
 elif ENVIRONMENT == 'staging':
     ALLOWED_HOSTS = _env_list(
         'ALLOWED_HOSTS',
-        ['staging.trucare.local', 'localhost', '127.0.0.1','true-care-backend.us-east-2.elasticbeanstalk.com', "172.31.16.26", "172.31.8.26"],
+        [
+            'staging.trucare.local',
+            'localhost',
+            '127.0.0.1',
+            'true-care-backend.us-east-2.elasticbeanstalk.com',
+            '172.31.16.26',
+            '172.31.8.26',
+        ],
     )
 else:
     ALLOWED_HOSTS = _env_list(
@@ -82,7 +96,12 @@ if ENVIRONMENT == 'production' and not ALLOWED_HOSTS:
 
 CSRF_TRUSTED_ORIGINS = _env_list(
     'CSRF_TRUSTED_ORIGINS',
-    [] if ENVIRONMENT == 'production' else ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    [
+        'http://true-care-frontend-env.eba-8twj3jfz.us-east-2.elasticbeanstalk.com',
+    ] if ENVIRONMENT == 'production' else [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+    ],
 )
 
 USE_X_FORWARDED_HOST = _env_bool('USE_X_FORWARDED_HOST', ENVIRONMENT != 'local')
@@ -95,7 +114,12 @@ if USE_X_FORWARDED_HOST:
 # ----------------------------------------------------------------------
 if ENVIRONMENT == 'production':
     CORS_ALLOW_ALL_ORIGINS = False
-    CORS_ALLOWED_ORIGINS = _env_list('CORS_ALLOWED_ORIGINS', [])
+    CORS_ALLOWED_ORIGINS = _env_list(
+        'CORS_ALLOWED_ORIGINS',
+        [
+            'http://true-care-frontend-env.eba-8twj3jfz.us-east-2.elasticbeanstalk.com',
+        ],
+    )
 elif ENVIRONMENT == 'staging':
     CORS_ALLOW_ALL_ORIGINS = False
     CORS_ALLOWED_ORIGINS = _env_list(
