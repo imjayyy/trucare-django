@@ -20,6 +20,10 @@ from django.urls import include, path
 from accounts.views import DashboardAPIView
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from django.http import JsonResponse
+
+def health(request):
+    return JsonResponse({"status": "ok"})
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -31,6 +35,7 @@ urlpatterns = [
     path('api/scriptbuilder/', include('scriptbuilder.urls')),
     path('api/prescription/', include('prescription.urls')),
     path("api/dashboard/", DashboardAPIView.as_view(), name="auth-dashboard"),
+    path("health/", health, name="health"),
 
 ]
 
