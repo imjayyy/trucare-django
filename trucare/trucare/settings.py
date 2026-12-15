@@ -88,7 +88,7 @@ elif ENVIRONMENT == 'staging':
 else:
     ALLOWED_HOSTS = _env_list(
         'ALLOWED_HOSTS',
-        ['localhost', '127.0.0.1', '[::1]'],
+        ['localhost', '127.0.0.1', '[::1]', "192.168.50.10"],
     )
 
 if ENVIRONMENT == 'production' and not ALLOWED_HOSTS:
@@ -273,19 +273,58 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-STORAGES = {
-    'default': {
-        'BACKEND': 'django.core.files.storage.FileSystemStorage',
-    },
-    'staticfiles': {
-        'BACKEND': 'storages.backends.s3.S3Storage',
-    },
-}
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+if ENVIRONMENT == 'production':
+    STORAGES = {
+        'default': {
+            'BACKEND': 'storages.backends.s3.S3Storage',
+        },
+        'staticfiles': {
+            'BACKEND': 'storages.backends.s3.S3Storage',
+        },
+    }
+else:
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+        },
+    }
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+
+# ----------------------------------------------------------------------
+# AWS BUCKET
+# ----------------------------------------------------------------------
+AWS_STORAGE_BUCKET_NAME = os.getenv(
+    'AWS_STORAGE_BUCKET_NAME',
+    'truecare-static-files'
+)
+
+AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'us-east-2')
+
+AWS_LOCATION = os.getenv('AWS_LOCATION', 'static')
+
+AWS_MEDIA_LOCATION = os.getenv('AWS_MEDIA_LOCATION', 'media')
+
+AWS_DEFAULT_ACL = None
+AWS_QUERYSTRING_AUTH = True
+AWS_S3_FILE_OVERWRITE = True
+
+AWS_S3_ENDPOINT_URL = 'https://s3.us-east-2.amazonaws.com'
+
+if ENVIRONMENT == 'production':
+    STORAGES['default']['OPTIONS'] = {
+        'location': AWS_MEDIA_LOCATION,
+    }
+    STORAGES['staticfiles']['OPTIONS'] = {
+        'location': AWS_LOCATION,
+    }
 
 # ----------------------------------------------------------------------
 # REST Framework & JWT
