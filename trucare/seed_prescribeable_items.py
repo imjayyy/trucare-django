@@ -146,6 +146,9 @@ def upsert_items(records: List[Dict]) -> Tuple[int, int, int, int]:
         sig = normalize_text(str(row.get("Sig", "")))
         unit = normalize_text(str(row.get("Unit", "")))
 
+        if len(quantity) > 100:
+            quantity, sig = sig, quantity
+
         duration = f"{days_supply} days" if days_supply else ""
         description = build_description(row)
 
@@ -166,25 +169,11 @@ def upsert_items(records: List[Dict]) -> Tuple[int, int, int, int]:
             "generic_name": "",
             "ndc": normalize_text(str(row.get("NDC", ""))),
             "strength": "",
-            "dosage_form": normalize_text(str(row.get("Unit", ""))),
-            "usual_sig": normalize_text(
-    str(
-        row.get("Quantity", "")
-        if len(str(row.get("Quantity", "")).strip()) > 100
-        else row.get("Sig", ""))),
-"quantity": normalize_text(
-    str(
-        row.get("Sig", "")
-        if len(str(row.get("Quantity", "")).strip()) > 100
-        else row.get("Quantity", "")
-    )
-),
+            "dosage_form": unit,
+            "usual_sig": sig,
+            "quantity": quantity,
             "refills": 0,
-            "duration": (
-                f"{normalize_text(str(row.get('DaysSupply', '')))} days"
-                if normalize_text(str(row.get("DaysSupply", "")))
-                else ""
-            ),
+            "duration": duration,
             "description": description,
             "active": True,
         }
