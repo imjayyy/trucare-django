@@ -9,7 +9,6 @@ PROJECT_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 sys.path.insert(0, PROJECT_ROOT)
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trucare.settings")
 django.setup()
-from
 from accounts.models import AccountProfile, DoctorProfile  # noqa: E402
 from intake.models import PatientIntake  # noqa: E402
 from prescription.models import *  # noqa: E402,F401,F403

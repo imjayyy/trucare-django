@@ -88,7 +88,7 @@ elif ENVIRONMENT == 'staging':
 else:
     ALLOWED_HOSTS = _env_list(
         'ALLOWED_HOSTS',
-        ['localhost', '127.0.0.1', '[::1]', "192.168.50.10"],
+        ["192.168.50.10",'localhost', '127.0.0.1'],
     )
 
 if ENVIRONMENT == 'production' and not ALLOWED_HOSTS:
