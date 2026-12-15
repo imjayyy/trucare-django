@@ -195,36 +195,46 @@ TEMPLATES = [
 WSGI_APPLICATION = 'trucare.wsgi.application'
 
 
+
 # ----------------------------------------------------------------------
 # Database
 # ----------------------------------------------------------------------
-DATABASE_URL = os.getenv('DATABASE_URL')
 
-if DATABASE_URL:
-    DATABASES = {
-        'default': dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '60')),
-            ssl_require=_env_bool('DB_SSL_REQUIRE', False),
-        )
-    }
-else:
+if ENVIRONMENT == 'local':
     DATABASES = {
         'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.getenv('DB_NAME', 'trucaredb'),
-            'USER': os.getenv('DB_USER'),
-            'PASSWORD': os.getenv('DB_PASSWORD'),
-            'HOST': os.getenv('DB_HOST'),
-            'PORT': os.getenv('DB_PORT', '5432'),
-            'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
-            'OPTIONS': {
-                'sslmode': 'require' if _env_bool('DB_SSL_REQUIRE', False) else 'prefer',
-                'connect_timeout': 5,
-                'options': '-c statement_timeout=60000',
-            },
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'trucare' / 'db.sqlite3',
         }
     }
+else:
+    DATABASE_URL = os.getenv('DATABASE_URL')
+
+    if DATABASE_URL:
+        DATABASES = {
+            'default': dj_database_url.parse(
+                DATABASE_URL,
+                conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '60')),
+                ssl_require=_env_bool('DB_SSL_REQUIRE', False),
+            )
+        }
+    else:
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': os.getenv('DB_NAME', 'trucaredb'),
+                'USER': os.getenv('DB_USER'),
+                'PASSWORD': os.getenv('DB_PASSWORD'),
+                'HOST': os.getenv('DB_HOST'),
+                'PORT': os.getenv('DB_PORT', '5432'),
+                'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+                'OPTIONS': {
+                    'sslmode': 'require' if _env_bool('DB_SSL_REQUIRE', False) else 'prefer',
+                    'connect_timeout': 5,
+                    'options': '-c statement_timeout=60000',
+                },
+            }
+        }
 
 
 
