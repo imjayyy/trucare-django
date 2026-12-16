@@ -112,28 +112,31 @@ if USE_X_FORWARDED_HOST:
 # ----------------------------------------------------------------------
 # CORS
 # ----------------------------------------------------------------------
-if ENVIRONMENT == 'production':
-    CORS_ALLOW_ALL_ORIGINS = False
-    CORS_ALLOWED_ORIGINS = _env_list(
-        'CORS_ALLOWED_ORIGINS',
-        [
-            'http://true-care-frontend-env.eba-8twj3jfz.us-east-2.elasticbeanstalk.com',
-        ],
-    )
-elif ENVIRONMENT == 'staging':
-    CORS_ALLOW_ALL_ORIGINS = False
-    CORS_ALLOWED_ORIGINS = _env_list(
-        'CORS_ALLOWED_ORIGINS',
-        ['http://localhost:5173', 'http://127.0.0.1:5173'],
-    )
+# ----------------------------------------------------------------------
+# CORS
+# ----------------------------------------------------------------------
+if ENVIRONMENT == "production":
+  CORS_ALLOW_ALL_ORIGINS = False
+  CORS_ALLOWED_ORIGINS = _env_list(
+      "CORS_ALLOWED_ORIGINS",
+      [
+          "http://true-care-frontend-env.eba-8twj3jfz.us-east-2.elasticbeanstalk.com",
+      ],
+  )
+elif ENVIRONMENT == "staging":
+  CORS_ALLOW_ALL_ORIGINS = False
+  CORS_ALLOWED_ORIGINS = _env_list(
+      "CORS_ALLOWED_ORIGINS",
+      ["http://localhost:5173", "http://127.0.0.1:5173"],
+  )
 else:
-    CORS_ALLOW_ALL_ORIGINS = _env_bool('CORS_ALLOW_ALL_ORIGINS', False)
-    CORS_ALLOWED_ORIGINS = _env_list(
-        'CORS_ALLOWED_ORIGINS',
-        ['http://localhost:5173', 'http://127.0.0.1:5173'],
-    )
+  CORS_ALLOW_ALL_ORIGINS = _env_bool("CORS_ALLOW_ALL_ORIGINS", True)
+  CORS_ALLOWED_ORIGINS = _env_list(
+      "CORS_ALLOWED_ORIGINS",
+      ["http://localhost:5173", "http://127.0.0.1:5173"],
+  )
 
-CORS_ALLOW_CREDENTIALS = _env_bool('CORS_ALLOW_CREDENTIALS', True)
+CORS_ALLOW_CREDENTIALS = _env_bool("CORS_ALLOW_CREDENTIALS", True)
 
 
 # ----------------------------------------------------------------------

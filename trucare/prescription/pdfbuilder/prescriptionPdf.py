@@ -11746,15 +11746,19 @@ def generate_insurance_table(insurance_data):
     return Table(data, colWidths=col_widths, style=TableStyle(base_style))
 
 def get_docs_signature_png(signature_file_name=None):
+    if signature_file_name is not None and not isinstance(signature_file_name, str):
+        signature_file_name = getattr(signature_file_name, "name", None) or str(signature_file_name)
+
     if signature_file_name:
-        relative = signature_file_name.removeprefix(settings.MEDIA_URL)  # '/media/' -> ''
+        relative = signature_file_name.removeprefix(settings.MEDIA_URL).lstrip("/")
         file_path = os.path.join(settings.MEDIA_ROOT, relative)
     else:
         file_path = None
 
     if not file_path or not os.path.isfile(file_path):
-        file_path = os.path.join(os.path.dirname(__file__), "doc.png")  # fallback
-    signature = Image(file_path, width=120, height=36)
+        file_path = os.path.join(os.path.dirname(__file__), "doc.png")
+
+    signature = Image(file_path)
     signature._restrictSize(120, 36)
     return signature
     

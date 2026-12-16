@@ -141,12 +141,7 @@ def _parse_json_response(raw_text: str) -> Dict:
 
 def _fallback_soap_notes(patient_text: str) -> Dict[str, str]:
     """Deterministic fallback when no LLM API key is available."""
-    return {
-        'subjective': f"Fallback SOAP note (no LLM API key configured). Intake summary: {patient_text[:1200]}",
-        'objective': 'No objective examination findings were provided in the intake.',
-        'assessment': 'Pending clinician review; intake recorded without automated LLM synthesis.',
-        'plan': 'No treatment or management plan was provided in the intake.',
-    }
+    return None
 
 
 def _call_openai_fallback(prompt: str) -> Dict:
