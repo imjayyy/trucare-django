@@ -165,7 +165,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
+    # 'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -174,6 +174,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'auditlog.middleware.AuditlogMiddleware',
 ]
+
+if ENVIRONMENT != 'production':
+    MIDDLEWARE.insert(2, 'whitenoise.middleware.WhiteNoiseMiddleware')
 
 ROOT_URLCONF = 'trucare.urls'
 
@@ -199,8 +202,7 @@ WSGI_APPLICATION = 'trucare.wsgi.application'
 # ----------------------------------------------------------------------
 # Database
 # ----------------------------------------------------------------------
-
-if ENVIRONMENT == 'local':
+if ENVIRONMENT in {'local', 'staging'}:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -235,9 +237,6 @@ else:
                 },
             }
         }
-
-
-
 # ----------------------------------------------------------------------
 # Password Validation
 # ----------------------------------------------------------------------

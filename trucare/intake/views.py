@@ -1404,8 +1404,7 @@ class IntakeAudioResponseSerializer(serializers.Serializer):
 	audio_url = serializers.CharField()
 	message = serializers.CharField()
 
-
-MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_AUDIO_SIZE_BYTES = 1 * 1024 * 1024  # 1 MB
 ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
 ALLOWED_AUDIO_CONTENT_TYPES = {
     "audio/mpeg",
