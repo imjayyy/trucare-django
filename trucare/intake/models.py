@@ -1,7 +1,7 @@
 import os
 import string
-
-from django.core.files.storage import FileSystemStorage
+from django.utils.deconstruct import deconstructible
+from django.core.files.storage import Storage, storages
 from django.db import models
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.auth import get_user_model
@@ -19,13 +19,44 @@ def normalize_name(value):
     return value.capitalize()
 
 
-class OverwriteStorage(FileSystemStorage):
-    """Overwrites any existing file at the same path instead of renaming the new upload."""
 
-    def get_available_name(self, name, max_length=None):
-        if self.exists(name):
-            self.delete(name)
-        return name
+
+@deconstructible
+class OverwriteStorage(Storage):
+    """Uses the configured default storage and overwrites existing files."""
+
+    def __init__(self):
+        self.storage = storages["default"]
+
+    def _open(self, name, mode="rb"):
+        return self.storage.open(name, mode)
+
+    def _save(self, name, content):
+        if self.storage.exists(name):
+            self.storage.delete(name)
+
+        return self.storage.save(name, content)
+
+    def delete(self, name):
+        return self.storage.delete(name)
+
+    def exists(self, name):
+        return self.storage.exists(name)
+
+    def url(self, name):
+        return self.storage.url(name)
+
+    def size(self, name):
+        return self.storage.size(name)
+
+    def get_accessed_time(self, name):
+        return self.storage.get_accessed_time(name)
+
+    def get_created_time(self, name):
+        return self.storage.get_created_time(name)
+
+    def get_modified_time(self, name):
+        return self.storage.get_modified_time(name)
 
 
 def intake_audio_upload_path(instance, filename):
