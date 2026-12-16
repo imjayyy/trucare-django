@@ -1,5 +1,4 @@
 import os
-
 from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse
@@ -12,6 +11,7 @@ from rest_framework.permissions import BasePermission, Http404, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+import logging
 from intake.intake_form_submit_validator import RefillIntakeFunction
 from financials.models import ClientCredit, ClientCreditRecord
 
@@ -367,95 +367,80 @@ class IntakeFormAPIView(APIView):
 
 
 class IntakeListItemSerializer(serializers.Serializer):
-	id = serializers.IntegerField()
-	patient_id = serializers.SerializerMethodField()
-	intake_id = serializers.IntegerField(source="id")
-	first_name = serializers.SerializerMethodField()
-	last_name = serializers.SerializerMethodField()
-	state = serializers.SerializerMethodField(allow_null=True, required=False)
-	status = serializers.CharField()
-	manager = serializers.SerializerMethodField()
-	client = serializers.SerializerMethodField()
-	doctor = serializers.SerializerMethodField()
-	notes = serializers.SerializerMethodField()
-	# insurance_bin = serializers.SerializerMethodField()
-	# insurance_pcn = serializers.SerializerMethodField()
-	# insurance_group = serializers.SerializerMethodField()
-	# insurance_type = serializers.SerializerMethodField()
-	insurance_info = serializers.SerializerMethodField()
-	audio_file = serializers.SerializerMethodField()
+    id = serializers.IntegerField()
+    patient_id = serializers.SerializerMethodField()
+    intake_id = serializers.SerializerMethodField()
+    first_name = serializers.SerializerMethodField()
+    last_name = serializers.SerializerMethodField()
+    state = serializers.SerializerMethodField(allow_null=True, required=False)
+    status = serializers.SerializerMethodField(allow_null=True)
+    manager = serializers.SerializerMethodField(allow_null=True)
+    client = serializers.SerializerMethodField(allow_null=True)
+    doctor = serializers.SerializerMethodField(allow_null=True)
+    notes = serializers.SerializerMethodField(allow_null=True)
+    insurance_info = serializers.SerializerMethodField()
+    audio_file = serializers.SerializerMethodField(allow_null=True)
 
-	def get_notes(self, obj):
-		return obj.internal_notes
-	
-	def get_intake_id(self, obj):
-		return self.id
+    def _get_intake(self, obj):
+        return self.context.get("intake_map", {}).get(obj.id)
 
-	def get_patient_id(self, obj):
-		return obj.patient.id
-	
-	def get_first_name(self, obj):
-		return obj.patient.first_name
+    def get_patient_id(self, obj):
+        return obj.patient.id if obj.patient else None
 
-	def get_last_name(self, obj):
-		return obj.patient.last_name
+    def get_intake_id(self, obj):
+        intake = self._get_intake(obj)
+        return intake.id if intake else obj.id
 
-	def get_state(self, obj):
-		return obj.patient.state if obj.patient else None
-	
-	def get_audio_file(self, obj):
-		intake = self.context.get("intake_map", {}).get(obj.id)
-		return intake.audio_file.url if intake and intake.audio_file else None
+    def get_first_name(self, obj):
+        return obj.patient.first_name if obj.patient else None
 
-	def get_insurance_info(self, obj):
-		insurance_list = Insurance.objects.filter(patient_id=obj.patient.id)
-		insurance_info = [insurance.get_info() for insurance in insurance_list if insurance]
-		return insurance_info if insurance_info else []
-		
-	
-	def get_intake_id(self, obj):
-		intake = self.context.get("intake_map", {}).get(obj.id)
-		if intake:
-			return intake.id
-		return None
+    def get_last_name(self, obj):
+        return obj.patient.last_name if obj.patient else None
 
-	def get_status(self, obj):
-		intake = self.context.get("intake_map", {}).get(obj.id)
-		return intake.status if intake else None
+    def get_state(self, obj):
+        return obj.patient.state if obj.patient else None
 
-	def get_manager(self, obj):
-		return obj.cordinator.first_name + " " + obj.cordinator.last_name if obj.cordinator else None
+    def get_status(self, obj):
+        intake = self._get_intake(obj)
+        return intake.status if intake else getattr(obj, "status", None)
 
-	def get_client(self, obj):
-		return obj.client.first_name + " " + obj.client.last_name
+    def get_manager(self, obj):
+        coordinator = getattr(obj, "cordinator", None)
+        if not coordinator:
+            return None
+        return f"{coordinator.first_name} {coordinator.last_name}".strip()
 
-	
-	def get_doctor(self, obj):
-		return obj.doctor.user.first_name + " " + obj.doctor.user.last_name if obj.doctor else None
+    def get_client(self, obj):
+        if not obj.client:
+            return None
+        return f"{obj.client.first_name} {obj.client.last_name}".strip()
 
-	def get_insurance_bin(self, obj):
-		for insurance in self.context.get("insurance_map", {}).get(obj.id, []):
-			if insurance.bin:
-				return insurance.bin
-		return None
+    def get_doctor(self, obj):
+        if not obj.doctor or not getattr(obj.doctor, "user", None):
+            return None
+        user = obj.doctor.user
+        return f"{user.first_name} {user.last_name}".strip()
 
-	def get_insurance_pcn(self, obj):
-		for insurance in self.context.get("insurance_map", {}).get(obj.id, []):
-			if insurance.pcn:
-				return insurance.pcn
-		return None
+    def get_notes(self, obj):
+        return getattr(obj, "internal_notes", None)
 
-	def get_insurance_group(self, obj):
-		for insurance in self.context.get("insurance_map", {}).get(obj.id, []):
-			if insurance.group_id:
-				return insurance.group_id
-		return None
+    def get_insurance_info(self, obj):
+        if not obj.patient:
+            return []
+        insurance_map = self.context.get("insurance_by_patient_id")
+        if insurance_map is not None:
+            insurance_list = insurance_map.get(obj.patient.id, [])
+        else:
+            insurance_list = Insurance.objects.filter(patient_id=obj.patient.id)
+        return [ins.get_info() for ins in insurance_list if ins]
 
-	def get_insurance_type(self, obj):
-		for insurance in self.context.get("insurance_map", {}).get(obj.id, []):
-			if insurance.insurance_type:
-				return insurance.insurance_type
-		return None
+    def get_audio_file(self, obj):
+        intake = self._get_intake(obj)
+        if not intake or not intake.audio_file or not intake.audio_file.name:
+            return None
+        url = intake.audio_file.url
+        request = self.context.get("request")
+        return request.build_absolute_uri(url) if request else url
 
 
 class IntakeDoctorListAPIView(APIView):
@@ -795,170 +780,224 @@ class IntakeDetailAPIView(APIView):
 
 		return Response(intake_data, status=status.HTTP_200_OK)
 
+logger = logging.getLogger(__name__)
+
+TRUTHY_VALUES = {"1", "true", "t", "yes", "y", "on"}
+
+
+def _is_truthy(query_params, key: str) -> bool:
+    val = query_params.get(key)
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return False
+    return str(val).strip().lower() in TRUTHY_VALUES
+
+
 class IntakeListView(GenericAPIView):
-	permission_classes = [IsAuthenticatedOrOptions]
-	pagination_class = StandardPagination
-	serializer_class = IntakeListItemSerializer
+    permission_classes = [IsAuthenticatedOrOptions]
+    pagination_class = StandardPagination
+    serializer_class = IntakeListItemSerializer
 
-	@extend_schema(
-		summary="List intake submissions",
-		description="Retrieve a paginated list of intakes that can be searched and filtered by patient details, insurance, doctor, agent, manager, state, and status.",
-		tags=["Intake"],
-		parameters=[
-			OpenApiParameter("first_name", str, OpenApiParameter.QUERY, description="Filter by patient first name."),
-			OpenApiParameter("last_name", str, OpenApiParameter.QUERY, description="Filter by patient last name."),
-			OpenApiParameter("manager", str, OpenApiParameter.QUERY, description="Filter by manager name or username."),
-			OpenApiParameter("select_manager", str, OpenApiParameter.QUERY, description="Alias for manager filter."),
-			OpenApiParameter("doctor", str, OpenApiParameter.QUERY, description="Filter by doctor name or username."),
-			OpenApiParameter("search_by_doctor", str, OpenApiParameter.QUERY, description="Alias for doctor filter."),
-			OpenApiParameter("select_doctor", str, OpenApiParameter.QUERY, description="Alias for doctor filter."),
-			OpenApiParameter("agent", str, OpenApiParameter.QUERY, description="Filter by agent name or username."),
-			OpenApiParameter("select_agent", str, OpenApiParameter.QUERY, description="Alias for agent filter."),
-			OpenApiParameter("insurance_bin", str, OpenApiParameter.QUERY, description="Filter by insurance BIN."),
-			OpenApiParameter("insurance_pcn", str, OpenApiParameter.QUERY, description="Filter by insurance PCN."),
-			OpenApiParameter("insurance_group", str, OpenApiParameter.QUERY, description="Filter by insurance group."),
-			OpenApiParameter("state", str, OpenApiParameter.QUERY, description="Filter by patient state."),
-			OpenApiParameter("patient_status", str, OpenApiParameter.QUERY, description="Filter by patient status."),
-			OpenApiParameter("select_status", str, OpenApiParameter.QUERY, description="Alias for patient status filter."),
-			OpenApiParameter("patient_type", str, OpenApiParameter.QUERY, description="Filter by patient type when available."),
-			OpenApiParameter("search", str, OpenApiParameter.QUERY, description="General search across patient names and email."),
-		],
-		responses={200: IntakeListItemSerializer(many=True), 404: serializers.JSONField()},
-	)
-	def get(self, request, *args, **kwargs):
-		patient_id = request.query_params.get("patient_id")
-		if patient_id:
-			get_intake = GetIntakeInfo(patient_id=patient_id)
-			intake_data = get_intake.get_intake_info()
-			if not intake_data:
-				return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-			return Response(intake_data, status=status.HTTP_200_OK)
+    @extend_schema(
+        summary="List intake submissions",
+        description=(
+            "Retrieve a paginated list of intakes that can be searched and filtered by "
+            "patient details, insurance, doctor, agent, manager, state, and status."
+        ),
+        tags=["Intake"],
+        parameters=[
+            OpenApiParameter("first_name", str, OpenApiParameter.QUERY, description="Filter by patient first name."),
+            OpenApiParameter("last_name", str, OpenApiParameter.QUERY, description="Filter by patient last name."),
+            OpenApiParameter("manager", str, OpenApiParameter.QUERY, description="Filter by manager/coordinator name or username."),
+            OpenApiParameter("select_manager", str, OpenApiParameter.QUERY, description="Alias for manager filter."),
+            OpenApiParameter("doctor", str, OpenApiParameter.QUERY, description="Filter by doctor name or username."),
+            OpenApiParameter("search_by_doctor", str, OpenApiParameter.QUERY, description="Alias for doctor filter."),
+            OpenApiParameter("select_doctor", str, OpenApiParameter.QUERY, description="Alias for doctor filter."),
+            OpenApiParameter("agent", str, OpenApiParameter.QUERY, description="Filter by agent name or username."),
+            OpenApiParameter("select_agent", str, OpenApiParameter.QUERY, description="Alias for agent filter."),
+            OpenApiParameter("insurance_bin", str, OpenApiParameter.QUERY, description="Filter by insurance BIN."),
+            OpenApiParameter("insurance_pcn", str, OpenApiParameter.QUERY, description="Filter by insurance PCN."),
+            OpenApiParameter("insurance_group", str, OpenApiParameter.QUERY, description="Filter by insurance group."),
+            OpenApiParameter("state", str, OpenApiParameter.QUERY, description="Filter by patient state."),
+            OpenApiParameter("patient_status", str, OpenApiParameter.QUERY, description="Filter by patient status."),
+            OpenApiParameter("select_status", str, OpenApiParameter.QUERY, description="Alias for patient status filter."),
+            OpenApiParameter("patient_type", str, OpenApiParameter.QUERY, description="Filter by insurance type."),
+            OpenApiParameter("search", str, OpenApiParameter.QUERY, description="General search across patient names and email."),
+        ],
+        responses={200: IntakeListItemSerializer(many=True), 404: serializers.JSONField()},
+    )
+    def get(self, request, *args, **kwargs):
+        patient_id = request.query_params.get("patient_id")
+        if patient_id:
+            intake_data = GetIntakeInfo(patient_id=patient_id).get_intake_info()
+            if not intake_data:
+                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(intake_data, status=status.HTTP_200_OK)
 
-		queryset = self._build_queryset(request)
-		page = self.paginate_queryset(queryset)
-		if page is not None:
-			serializer = IntakeListItemSerializer(page, many=True )
-			return self.get_paginated_response(serializer.data)
+        queryset = self._build_queryset(request)
+        page = self.paginate_queryset(queryset)
+        items = list(page) if page is not None else list(queryset)
 
-		serializer = IntakeListItemSerializer(queryset, many=True)
-		return Response(serializer.data, status=status.HTTP_200_OK)
+        serializer_context = {
+            "request": request,
+            **self._build_context(items),
+        }
+        serializer = IntakeListItemSerializer(items, many=True, context=serializer_context)
 
-	def _build_context(self, queryset):
-		
-		intake_map = {
-			intake.patient_id: intake
-			for intake in PatientIntake.objects.filter(id__in=queryset).select_related("client", "intake_agent", "doctor__user", "patient")
-		}
-		insurance_map = {}
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
-		for insurance in Insurance.objects.filter(patient__in=queryset.values_list('patient_id', flat=True)):
-			insurance_map.setdefault(insurance.patient_id, []).append(insurance)
-		return {"intake_map": intake_map, "insurance_map": insurance_map}
+    def _build_context(self, items):
+        if not items:
+            return {"intake_map": {}, "insurance_by_patient_id": {}}
 
-	def _build_queryset(self, request):
-		queryset = PatientIntake.objects.all().order_by("-created_at").select_related('patient')
-		allocate_rx = request.query_params.get("allocate_rx", False)
-		show_claimed_only = request.query_params.get("show_claimed_only", False)
-		completed_consults = request.query_params.get("completed_consults", False)
-		doctors_queue = request.query_params.get("doctors_queue", False)
-		billed_consults = request.query_params.get("billed_consults", False)
-		user = self.request.user
-		account_profile = AccountProfile.objects.filter(user=user).first()
-		if account_profile and (account_profile.role == "MANAGER" or account_profile.role == "COORDINATOR"):
-			queryset = queryset.filter(cordinator=user)
-			if show_claimed_only:
-				queryset = queryset.filter(status="CLAIMED")
-		if account_profile and account_profile.role == "DOCTOR":
-			queryset = queryset.filter(doctor__user=user)
-			if completed_consults:
-				print('completed_consults filter applied', completed_consults)
-				queryset = queryset.filter(status__in=["DELIVERED", "APPROVED_BY_DOCTOR", "ALLOCATED_TO_PHARMACY"])
-			if doctors_queue:
-				queryset = queryset.filter(status="ASSIGNED_TO_DOCTOR")
-		if account_profile and account_profile.role == "ORGANIZATION":
-			queryset = queryset.filter(client=account_profile.user)
-			if request.query_params.get("show_refill_able_intake", False):
-				queryset = queryset.filter(status="DELIVERED")
-			if allocate_rx:
-				queryset = queryset.filter(status="APPROVED_BY_DOCTOR")
-		if account_profile and account_profile.role == "BILLING":
-			queryset = queryset.filter( status__in=["DELIVERED"])
-			if billed_consults:
-				queryset = queryset.filter(billing_status="BILLED")
-			if request.query_params.get("unbillable_consults", False):
-				queryset = queryset.filter(billing_status="UNBILLABLE")
-			if request.query_params.get("paper_billed_consults", False):
-				queryset = queryset.filter(billing_status="PAPER_BILLED")
+        intake_ids = [item.id for item in items]
+        patient_ids = [item.patient_id for item in items if item.patient_id is not None]
 
-		if account_profile and account_profile.role == "PHARMACY":
-			queryset = queryset.filter(allocated_pharmacy=account_profile)
-			if request.query_params.get("pending_prescriptions", False):
-				queryset = queryset.filter(status="ALLOCATED_TO_PHARMACY")
-		print("Queryset query:", queryset.query)
-		search = request.query_params.get("search")
-		if search:
-			queryset = queryset.filter(
-				Q(patient__first_name__icontains=search)
-				| Q(patient__last_name__icontains=search)
-				| Q(patient__email__icontains=search)
-			)
-		first_name = request.query_params.get("first_name")
-		if first_name:
-			queryset = queryset.filter(patient__first_name__icontains=first_name)
+        intake_map = {
+            intake.id: intake
+            for intake in PatientIntake.objects.filter(id__in=intake_ids).select_related(
+                "client", "cordinator", "intake_agent", "doctor__user", "patient"
+            )
+        }
 
-		last_name = request.query_params.get("last_name")
-		if last_name:
-			queryset = queryset.filter(patient__last_name__icontains=last_name)
+        insurance_by_patient_id = {}
+        if patient_ids:
+            for insurance in Insurance.objects.filter(patient_id__in=patient_ids):
+                insurance_by_patient_id.setdefault(insurance.patient_id, []).append(insurance)
 
-		manager = request.query_params.get("manager") or request.query_params.get("select_manager")
-		if manager:
-			queryset = queryset.filter(
-				Q(client__username__icontains=manager)
-				| Q(client__first_name__icontains=manager)
-				| Q(client__last_name__icontains=manager)
-			)
+        return {
+            "intake_map": intake_map,
+            "insurance_by_patient_id": insurance_by_patient_id,
+        }
 
-		doctor = request.query_params.get("doctor") or request.query_params.get("search_by_doctor") or request.query_params.get("select_doctor")
-		if doctor:
-			queryset = queryset.filter(
-				Q(doctor__user__username__icontains=doctor)
-				| Q(doctor__user__first_name__icontains=doctor)
-				| Q(doctor__user__last_name__icontains=doctor)
-			)
+    def _build_queryset(self, request):
+        queryset = (
+            PatientIntake.objects.select_related(
+                "patient",
+                "cordinator",
+                "client",
+                "intake_agent",
+                "doctor__user",
+            )
+            .order_by("-created_at")
+        )
 
-		agent = request.query_params.get("agent") or request.query_params.get("select_agent")
-		if agent:
-			queryset = queryset.filter(
-				Q(intake_agent__username__icontains=agent)
-				| Q(intake_agent__first_name__icontains=agent)
-				| Q(intake_agent__last_name__icontains=agent)
-			)
+        user = request.user
+        account_profile = (
+            AccountProfile.objects.filter(user=user).first()
+            if user and user.is_authenticated
+            else None
+        )
 
-		insurance_bin = request.query_params.get("insurance_bin")
-		if insurance_bin:
-			queryset = queryset.filter(patient__insurances__bin__icontains=insurance_bin)
+        if account_profile:
+            role = account_profile.role
+            if role in {"MANAGER", "COORDINATOR"}:
+                queryset = queryset.filter(cordinator=user)
+                if _is_truthy(request.query_params, "show_claimed_only"):
+                    queryset = queryset.filter(status="CLAIMED")
 
-		insurance_pcn = request.query_params.get("insurance_pcn")
-		if insurance_pcn:
-			queryset = queryset.filter(patient__insurances__pcn__icontains=insurance_pcn)
+            elif role == "DOCTOR":
+                queryset = queryset.filter(doctor__user=user)
+                if _is_truthy(request.query_params, "completed_consults"):
+                    queryset = queryset.filter(
+                        status__in=["DELIVERED", "APPROVED_BY_DOCTOR", "ALLOCATED_TO_PHARMACY"]
+                    )
+                if _is_truthy(request.query_params, "doctors_queue"):
+                    queryset = queryset.filter(status="ASSIGNED_TO_DOCTOR")
 
-		insurance_group = request.query_params.get("insurance_group")
-		if insurance_group:
-			queryset = queryset.filter(patient__insurances__group_id__icontains=insurance_group)
+            elif role == "ORGANIZATION":
+                queryset = queryset.filter(client=account_profile.user)
+                if _is_truthy(request.query_params, "show_refill_able_intake"):
+                    queryset = queryset.filter(status="DELIVERED")
+                if _is_truthy(request.query_params, "allocate_rx"):
+                    queryset = queryset.filter(status="APPROVED_BY_DOCTOR")
 
-		state = request.query_params.get("state")
-		if state:
-			queryset = queryset.filter(patient__state__icontains=state)
+            elif role == "BILLING":
+                queryset = queryset.filter(status__in=["DELIVERED"])
+                if _is_truthy(request.query_params, "billed_consults"):
+                    queryset = queryset.filter(billing_status="BILLED")
+                if _is_truthy(request.query_params, "unbillable_consults"):
+                    queryset = queryset.filter(billing_status="UNBILLABLE")
+                if _is_truthy(request.query_params, "paper_billed_consults"):
+                    queryset = queryset.filter(billing_status="PAPER_BILLED")
 
-		patient_status = request.query_params.get("patient_status") or request.query_params.get("select_status")
-		if patient_status:
-			queryset = queryset.filter(status__icontains=patient_status)
+            elif role == "PHARMACY":
+                queryset = queryset.filter(allocated_pharmacy=account_profile)
+                if _is_truthy(request.query_params, "pending_prescriptions"):
+                    queryset = queryset.filter(status="ALLOCATED_TO_PHARMACY")
 
-		patient_type = request.query_params.get("patient_type")
-		if patient_type:
-			queryset = queryset.filter(patient__insurances__insurance_type__icontains=patient_type)
+        search = request.query_params.get("search")
+        if search:
+            queryset = queryset.filter(
+                Q(patient__first_name__icontains=search)
+                | Q(patient__last_name__icontains=search)
+                | Q(patient__email__icontains=search)
+            )
 
-		return queryset.distinct().order_by("-created_at")
+        first_name = request.query_params.get("first_name")
+        if first_name:
+            queryset = queryset.filter(patient__first_name__icontains=first_name)
+
+        last_name = request.query_params.get("last_name")
+        if last_name:
+            queryset = queryset.filter(patient__last_name__icontains=last_name)
+
+        manager = request.query_params.get("manager") or request.query_params.get("select_manager")
+        if manager:
+            queryset = queryset.filter(
+                Q(cordinator__username__icontains=manager)
+                | Q(cordinator__first_name__icontains=manager)
+                | Q(cordinator__last_name__icontains=manager)
+            )
+
+        doctor = (
+            request.query_params.get("doctor")
+            or request.query_params.get("search_by_doctor")
+            or request.query_params.get("select_doctor")
+        )
+        if doctor:
+            queryset = queryset.filter(
+                Q(doctor__user__username__icontains=doctor)
+                | Q(doctor__user__first_name__icontains=doctor)
+                | Q(doctor__user__last_name__icontains=doctor)
+            )
+
+        agent = request.query_params.get("agent") or request.query_params.get("select_agent")
+        if agent:
+            queryset = queryset.filter(
+                Q(intake_agent__username__icontains=agent)
+                | Q(intake_agent__first_name__icontains=agent)
+                | Q(intake_agent__last_name__icontains=agent)
+            )
+
+        insurance_bin = request.query_params.get("insurance_bin")
+        if insurance_bin:
+            queryset = queryset.filter(patient__insurances__bin__icontains=insurance_bin)
+
+        insurance_pcn = request.query_params.get("insurance_pcn")
+        if insurance_pcn:
+            queryset = queryset.filter(patient__insurances__pcn__icontains=insurance_pcn)
+
+        insurance_group = request.query_params.get("insurance_group")
+        if insurance_group:
+            queryset = queryset.filter(patient__insurances__group_id__icontains=insurance_group)
+
+        state = request.query_params.get("state")
+        if state:
+            queryset = queryset.filter(patient__state__icontains=state)
+
+        patient_status = request.query_params.get("patient_status") or request.query_params.get("select_status")
+        if patient_status:
+            queryset = queryset.filter(status__icontains=patient_status)
+
+        patient_type = request.query_params.get("patient_type")
+        if patient_type:
+            queryset = queryset.filter(patient__insurances__insurance_type__icontains=patient_type)
+
+        return queryset.distinct().order_by("-created_at")
 
 
 class IntakeStatusUpdateRequestSerializer(serializers.Serializer):
@@ -1366,90 +1405,139 @@ class IntakeAudioResponseSerializer(serializers.Serializer):
 	message = serializers.CharField()
 
 
+MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".webm"}
+ALLOWED_AUDIO_CONTENT_TYPES = {
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/ogg",
+    "audio/webm",
+}
+
+
 class UploadAndFetchIntakeAudio(APIView):
-	"""Upload (managers/admins only) and fetch (any authenticated role) a single audio file per intake."""
+    """Upload (managers/admins only) and fetch (any authenticated role) a single audio file per intake."""
 
-	permission_classes = [IsAuthenticated]
-	parser_classes = [MultiPartParser, FormParser]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
 
-	@extend_schema(
-		summary="Upload or replace intake audio",
-		description=(
-			"Uploads an audio recording for a patient intake. Only managers and admins may upload. "
-			"Each intake keeps exactly one audio file — uploading again replaces the previous file on disk."
-		),
-		tags=["Intake"],
-		request={
-			"multipart/form-data": {
-				"type": "object",
-				"properties": {
-					"patient_id": {"type": "integer"},
-					"audio": {"type": "string", "format": "binary"},
-				},
-				"required": ["patient_id", "audio"],
-			}
-		},
-		responses={
-			200: IntakeAudioResponseSerializer,
-			400: serializers.JSONField(),
-			403: serializers.JSONField(),
-			404: serializers.JSONField(),
-		},
-	)
-	def post(self, request):
-		account_profile = AccountProfile.objects.filter(user=request.user).first()
-		if not account_profile or account_profile.role not in {"MANAGER", "ADMIN"}:
-			return Response({"detail": "Only managers or admins can upload intake audio."}, status=status.HTTP_403_FORBIDDEN)
+    def _validate_audio_file(self, audio_file):
+        if audio_file.size > MAX_AUDIO_SIZE_BYTES:
+            return "Audio file size exceeds the 25 MB limit."
 
-		intake_id = request.data.get("intake_id")
-		audio_file = request.FILES.get("audio")
-		if not intake_id or not audio_file:
-			return Response({"detail": "intake_id and audio are required."}, status=status.HTTP_400_BAD_REQUEST)
+        ext = os.path.splitext(audio_file.name or "")[1].lower()
+        if ext not in ALLOWED_AUDIO_EXTENSIONS:
+            return f"Unsupported audio format '{ext}'. Allowed: {', '.join(sorted(ALLOWED_AUDIO_EXTENSIONS))}."
 
-		intake = PatientIntake.objects.filter(id=intake_id).first()
-		if not intake:
-			return Response({"detail": "Intake not found."}, status=status.HTTP_404_NOT_FOUND)
+        content_type = (audio_file.content_type or "").lower()
+        if content_type and content_type not in ALLOWED_AUDIO_CONTENT_TYPES:
+            return f"Unsupported audio content type '{content_type}'."
 
-		if intake.audio_file:
-			intake.audio_file.delete(save=False)
-		intake.audio_file.save(audio_file.name, audio_file, save=True)
+        return None
 
-		return Response(
-			{
-				"patient_id": intake.patient_id,
-				"audio_url": request.build_absolute_uri(intake.audio_file.url),
-				"message": "Audio uploaded successfully.",
-			},
-			status=status.HTTP_200_OK,
-		)
+    @extend_schema(
+        summary="Upload or replace intake audio",
+        description=(
+            "Uploads an audio recording for a patient intake. Only managers and admins may upload. "
+            "Each intake keeps one audio file; uploading again replaces the previous file."
+        ),
+        tags=["Intake"],
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "intake_id": {"type": "integer"},
+                    "audio": {"type": "string", "format": "binary"},
+                },
+                "required": ["intake_id", "audio"],
+            }
+        },
+        responses={
+            200: IntakeAudioResponseSerializer,
+            400: serializers.JSONField(),
+            403: serializers.JSONField(),
+            404: serializers.JSONField(),
+        },
+    )
+    def post(self, request):
+        account_profile = AccountProfile.objects.filter(user=request.user).first()
+        if not account_profile or account_profile.role not in {"MANAGER", "ADMIN"}:
+            return Response(
+                {"detail": "Only managers or admins can upload intake audio."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-	@extend_schema(
-		summary="Fetch intake audio",
-		description="Streams the audio recording attached to a patient intake. Available to any authenticated role.",
-		tags=["Intake"],
-		parameters=[
-			OpenApiParameter(
-				"intake_id",
-				int,
-				OpenApiParameter.QUERY,
-				required=True,
-				description="Patient ID whose intake audio should be fetched.",
-			)
-		],
-		responses={200: {"type": "string", "format": "binary"}, 400: serializers.JSONField(), 404: serializers.JSONField()},
-	)
-	def get(self, request):
-		intake_id = request.query_params.get("intake_id")
-		if not intake_id:
-			return Response({"detail": "intake_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        intake_id = request.data.get("intake_id")
+        audio_file = request.FILES.get("audio")
+        if not intake_id or not audio_file:
+            return Response(
+                {"detail": "intake_id and audio are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-		intake = PatientIntake.objects.filter(id=intake_id).first()
-		if not intake:
-			return Response({"detail": "Intake not found."}, status=status.HTTP_404_NOT_FOUND)
-		if not intake.audio_file:
-			return Response({"detail": "No audio uploaded for this intake."}, status=status.HTTP_404_NOT_FOUND)
+        validation_error = self._validate_audio_file(audio_file)
+        if validation_error:
+            return Response({"detail": validation_error}, status=status.HTTP_400_BAD_REQUEST)
 
-		return FileResponse(intake.audio_file.open("rb"), filename=os.path.basename(intake.audio_file.name))
+        try:
+            int(intake_id)
+        except (TypeError, ValueError):
+            return Response({"detail": "intake_id must be an integer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            intake = PatientIntake.objects.select_for_update().filter(id=intake_id).first()
+            if not intake:
+                return Response({"detail": "Intake not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            previous_file = intake.audio_file if intake.audio_file else None
+            previous_name = previous_file.name if previous_file else None
+
+            safe_filename = os.path.basename(audio_file.name)
+            intake.audio_file.save(safe_filename, audio_file, save=True)
+
+            if previous_name and previous_name != intake.audio_file.name:
+                transaction.on_commit(lambda name=previous_name: intake.audio_file.storage.delete(name))
+
+        return Response(
+            {
+                "patient_id": intake.patient_id,
+                "audio_url": request.build_absolute_uri(intake.audio_file.url),
+                "message": "Audio uploaded successfully.",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        summary="Fetch intake audio",
+        description="Streams the audio recording attached to a patient intake. Available to any authenticated role.",
+        tags=["Intake"],
+        parameters=[
+            OpenApiParameter(
+                "intake_id",
+                int,
+                OpenApiParameter.QUERY,
+                required=True,
+                description="Intake ID whose audio should be fetched.",
+            )
+        ],
+        responses={200: {"type": "string", "format": "binary"}, 400: serializers.JSONField(), 404: serializers.JSONField()},
+    )
+    def get(self, request):
+        intake_id = request.query_params.get("intake_id")
+        if not intake_id:
+            return Response({"detail": "intake_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        intake = PatientIntake.objects.filter(id=intake_id).first()
+        if not intake:
+            return Response({"detail": "Intake not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not intake.audio_file or not intake.audio_file.storage.exists(intake.audio_file.name):
+            return Response({"detail": "No audio uploaded for this intake."}, status=status.HTTP_404_NOT_FOUND)
+
+        return FileResponse(intake.audio_file.open("rb"), filename=os.path.basename(intake.audio_file.name))
 
 
 
