@@ -125,53 +125,120 @@ PATIENT INTAKE DATA:
  """ + patient_data
 
 
+OPENAI_MODEL_NAME = os.getenv('OPENAI_MODEL_NAME', 'gpt-4o-mini')
+
+
+def _parse_json_response(raw_text: str) -> Dict:
+    """Strip optional markdown code fences and parse JSON."""
+    cleaned = raw_text.strip()
+    if cleaned.startswith('```'):
+        cleaned = cleaned.split('```')[1]
+        if cleaned.startswith('json'):
+            cleaned = cleaned[4:]
+        cleaned = cleaned.strip()
+    return json.loads(cleaned)
+
+
+def _fallback_soap_notes(patient_text: str) -> Dict[str, str]:
+    """Deterministic fallback when no LLM API key is available."""
+    return {
+        'subjective': f"Fallback SOAP note (no LLM API key configured). Intake summary: {patient_text[:1200]}",
+        'objective': 'No objective examination findings were provided in the intake.',
+        'assessment': 'Pending clinician review; intake recorded without automated LLM synthesis.',
+        'plan': 'No treatment or management plan was provided in the intake.',
+    }
+
+
+def _call_openai_fallback(prompt: str) -> Dict:
+    """Call OpenAI Chat Completions API as fallback."""
+    headers = {
+        'Authorization': f'Bearer {OPENAI_API_KEY}',
+        'Content-Type': 'application/json',
+    }
+    payload = {
+        'model': OPENAI_MODEL_NAME,
+        'messages': [{'role': 'user', 'content': prompt}],
+        'temperature': 0.7,
+        'max_tokens': 4000,
+        'response_format': {'type': 'json_object'},
+    }
+    response = requests.post(
+        'https://api.openai.com/v1/chat/completions',
+        headers=headers,
+        json=payload,
+        timeout=60,
+    )
+    print(f"OpenAI Fallback API Response: {response.text}")
+    if response.status_code != 200:
+        raise requests.exceptions.HTTPError(
+            f"OpenAI API Error {response.status_code}: {response.text}"
+        )
+
+    data = response.json()
+    if 'choices' not in data or len(data['choices']) == 0:
+        raise ValueError(f"Unexpected OpenAI response: {data}")
+
+    return _parse_json_response(data['choices'][0]['message']['content'])
+
+
 def generate_soap_notes(patient_intake_id: int, use_sample: bool = True) -> Optional[Dict]:
     """
-    Generate SOAP notes for a patient intake using OpenRouter Gemini Flash.
-    
+    Generate SOAP notes for a patient intake using OpenRouter Gemini Flash,
+    skipping OpenRouter when OPENROUTER_API_KEY is not set.
+
     Args:
         patient_intake_id: ID of the patient intake
         use_sample: Use sample data for testing (default: True)
-    
+
     Returns:
         Dictionary with SOAP note sections or None if failed
     """
     try:
         # Load and format patient data
-        intake_data = GetIntakeInfo(patient_intake_id).get_intake_info()
-        
+        intake_data = (
+            load_sample_data()
+            if use_sample
+            else GetIntakeInfo(patient_intake_id).get_intake_info()
+        )
+
         if not intake_data:
             raise ValueError("No patient data available")
 
         patient_text = str(format_patient_data(intake_data))
-        # print(patient_text)
         prompt = generate_soap_prompt(patient_text)
-        # print( "PROMPT GENERATED:", prompt)
+
+        # Skip OpenRouter if API key is missing
+        if not OPENROUTER_API_KEY:
+            print("OPENROUTER_API_KEY not found; skipping OpenRouter.")
+            if OPENAI_API_KEY:
+                return _call_openai_fallback(prompt)
+            return _fallback_soap_notes(patient_text)
+
         # Call OpenRouter API
         headers = {
             'Authorization': f'Bearer {OPENROUTER_API_KEY}',
             'Content-Type': 'application/json',
             'HTTP-Referer': 'https://localhost:8000',
-            'X-Title': 'TruCare SOAP Notes Generator'
+            'X-Title': 'TruCare SOAP Notes Generator',
         }
-        
+
         payload = {
             'model': MODEL_NAME,
             'messages': [
                 {'role': 'user', 'content': str(prompt)}
             ],
             'temperature': 0.7,
-            'max_tokens': 10000
+            'max_tokens': 10000,
         }
-        
+
         response = requests.post(
             f'{OPENROUTER_BASE_URL}/chat/completions',
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=60,
         )
 
-        print(f"OpenRouter API Response: {response.text}")  
+        print(f"OpenRouter API Response: {response.text}")
         if response.status_code != 200:
             error_msg = f"OpenRouter API Error {response.status_code}: {response.text}"
             print(error_msg)
@@ -179,30 +246,20 @@ def generate_soap_notes(patient_intake_id: int, use_sample: bool = True) -> Opti
             print(f"Request Headers: {headers}")
             print(f"Request Payload Model: {payload.get('model')}")
             raise requests.exceptions.HTTPError(error_msg)
-        
+
         response_data = response.json()
-        
+
         if 'choices' not in response_data or len(response_data['choices']) == 0:
             raise ValueError(f"Unexpected API response: {response_data}")
-        
-        response_text = response_data['choices'][0]['message']['content'].strip()
-        
-        # Remove markdown code blocks if present
-        if response_text.startswith('```'):
-            response_text = response_text.split('```')[1]
-            if response_text.startswith('json'):
-                response_text = response_text[4:]
-            response_text = response_text.strip()
-        
-        soap_data = json.loads(response_text)
-        
-        return soap_data
-    
+
+        response_text = response_data['choices'][0]['message']['content']
+        return _parse_json_response(response_text)
+
     except json.JSONDecodeError as e:
-        print(f"Error parsing OpenRouter response: {e}")
+        print(f"Error parsing LLM response: {e}")
         return None
     except requests.exceptions.RequestException as e:
-        print(f"Error calling OpenRouter API: {e}")
+        print(f"Error calling LLM API: {e}")
         return None
     except Exception as e:
         print(f"Error generating SOAP notes: {e}")
